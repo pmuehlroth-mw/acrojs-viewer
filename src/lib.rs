@@ -4,4 +4,6 @@
 // the `ffi` module, the single boundary that owns all PDFium access; later
 // phases add `viewer`, `input`, `jsplatform`, `shims`, and `persistence`.
 
+pub mod app;
 pub mod ffi;
+pub mod viewer;
