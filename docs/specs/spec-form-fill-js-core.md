@@ -35,8 +35,9 @@ What is true when this work is done:
       current field values are drawn, and a page re-rasterizes after its fields
       change.
 - [ ] `./scripts/verify.sh` passes, including a headless test that opens the
-      sheet, asserts document JS executed cleanly, sets a known field, and
-      asserts a dependent calculated field became non-empty / changed.
+      sheet, asserts document JS ran to completion with no crash and no in-scope
+      (P2/P3) API error, sets a known field, and asserts a dependent calculated
+      field became non-empty / changed.
 - [ ] `COMPAT.md` is updated for the Phase 2 rows (see Verification).
 
 ## Scope
@@ -68,8 +69,8 @@ What is true when this work is done:
 - **`app`: modal host** for `app.alert` (the UI end of the callback), per the
   acceptance-gate mechanism.
 - **Minimal JS diagnostics sink** in `ffi` so document-JS errors are observable
-  (required to assert "executed without unhandled error"). Full `console.*`
-  fidelity is Phase 3.
+  and **tagged by originating API** (required to assert "no in-scope API error").
+  Full `console.*` fidelity is Phase 3.
 - **`COMPAT.md` update** in the same change (constitution rule).
 
 ### Out of scope
