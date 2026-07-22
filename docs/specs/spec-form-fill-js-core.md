@@ -14,9 +14,13 @@ the machinery runs.
 What is true when this work is done:
 
 - [ ] Opening `selfcalc_charactersheet.pdf` initializes a PDFium form-fill
-      environment and executes the document-level / OpenAction JavaScript on load
-      **without any unhandled JS error** (errors are captured and surfaced, not
-      swallowed).
+      environment and runs the document-level / OpenAction JavaScript **to
+      completion with no process crash or hang**; every JS error is **captured
+      and surfaced** by the diagnostics sink (never swallowed), and **no error
+      originates from an in-scope (Phase 2/3) API**. An error from an out-of-scope
+      API (Phase 5–8: `execDialog`, `templates`/`spawnPageFromTemplate`,
+      `importDataObject`, …) is captured, surfaced, and **expected** — those APIs
+      are deliberately not yet implemented — so it does not fail this outcome.
 - [ ] The user can click a form field to focus it and type; the typed value is
       accepted by the field and rendered in place.
 - [ ] Editing a driver field (e.g. an ability score) triggers that field's
@@ -40,7 +44,9 @@ What is true when this work is done:
 ### In scope
 
 - **`ffi`: form-fill environment.** `FPDFDOC_InitFormFillEnvironment` with a
-  fully-populated `FPDF_FORMFILLINFO` (including `m_pJsPlatform`); run
+  fully-populated `FPDF_FORMFILLINFO` — **both** `m_pJsPlatform` **and** the
+  non-JS `FFI_*` embedder callbacks (see Prior decisions: `FFI_Invalidate` is the
+  dirty-page signal the re-raster relies on; timers are safe no-ops); run
   `FORM_OnAfterLoadPage` per page and the document JS / OpenAction actions
   (`FORM_DoDocumentJSAction`, `FORM_DoDocumentOpenAction`); clean teardown
   (`FPDFDOC_ExitFormFillEnvironment`) before document/library shutdown. Raw FFI
@@ -72,8 +78,9 @@ What is true when this work is done:
   **Phase 3**; this phase proves the calc *machinery* runs and propagates.
 - **Save / load** filled PDFs — **Phase 4**.
 - **Rich dialogs & menus** — `app.execDialog`, `app.popUpMenu`, `app.response`
-  as an interactive text prompt, `setTimeOut`/`setInterval` scheduling —
-  **Phase 6** (`app_response` gets only a safe default here).
+  as an interactive text prompt, and `app.setTimeOut` scheduling — **Phase 6**
+  (`app_response` gets only a safe default here; the `FFI_SetTimer`/`FFI_KillTimer`
+  callbacks are wired as safe no-ops now).
 - **Icons & runtime highlight** (`buttonSetIcon`/`GetIcon`, `runtimeHighlight`)
   — **Phase 5**.
 - **Templates / dynamic pages** (`spawnPageFromTemplate`) — **Phase 7**;
@@ -146,8 +153,10 @@ loop runs uninterrupted:
 | Use raw FFI (`PdfiumLibraryBindings`) inside `ffi` for the form-fill env and `FORM_*` calls where `pdfium-render`'s safe API is missing; keep all `unsafe` in `ffi` | Constitution allows raw FFI in `ffi` only; the form-env / JS-platform C API is fully reachable there (constitution tech stack) | 2026-07-22 |
 | Render form-aware via `FPDF_FFLDraw` (Phase 1 used the plain page-render path); re-rasterize only pages PDFium marks dirty | Phase 1 decision log deferred `FPDF_FFLDraw` to Phase 2; dirty-only re-raster keeps the 7 heavy pages responsive | 2026-07-22 |
 | Wire the **full** `IPDF_JSPLATFORM` struct now: `app_alert` real; the others (`app_beep`, `app_response`, `Doc_mail`, `Doc_print`, `Doc_submitForm`, `Field_browse`, `Doc_gotoPage`) get safe implementations/defaults so no JS call crashes | The sheet's doc-load JS may hit any of these; an unpopulated pointer or unhandled call would crash mid-load. Rich behavior for the deferred ones is Phases 6/8 | 2026-07-22 |
-| Capture document-JS errors to a diagnostics sink in `ffi` (not full `console.*` fidelity) so "executed without unhandled error" is assertable | Phase 2 must *observe* that JS ran; `console.*` fidelity is Phase 3 | 2026-07-22 |
-| **OPEN — `app.alert` callback mechanism & the engine threading model it implies.** PDFium invokes `app_alert` **synchronously** from within input handling, so a single-thread `egui` app cannot render an `egui` modal inside the callback without deadlocking the frame. | resolved at the spec-acceptance gate | — |
+| Capture document-JS errors to a diagnostics sink in `ffi` (not full `console.*` fidelity), tagging each error's originating API so the in-scope (P2/P3) vs out-of-scope (P5–P8) partition is assertable | Phase 2 must *observe* that JS ran and distinguish an expected out-of-scope-API error from a real in-scope failure (see B1 in the Outcome); `console.*` fidelity is Phase 3 | 2026-07-22 |
+| Populate the non-JS `FFI_*` members of `FPDF_FORMFILLINFO`, not only `m_pJsPlatform`: `FFI_Invalidate` (the dirty-page signal driving form-aware re-raster, per architecture flow #2), `FFI_GetPage`/`FFI_GetCurrentPage`/`FFI_GetRotation` (real), and `FFI_SetTimer`/`FFI_KillTimer` (safe no-ops — `setTimeOut` scheduling is Phase 6) | An unset callback the engine calls mid-load crashes; `FFI_Invalidate` is the mechanism the re-raster outcome depends on, so it cannot be implicit | 2026-07-22 |
+| Headless calc-mechanics test: drive the value via `FORM_OnChar` + a kill-focus commit (`FORM_ForceToKillFocus`/set-focus-away) so PDFium runs the field's `/AA` calc in calc order — not a raw value poke; read the dependent field back via `FPDFAnnot_GetFormFieldValue`. The concrete driver→dependent field pair (an ability-score-type field → its modifier) is pinned in the test from the gitignored target sheet at implementation time | Exercises the real calc path (`pdfium_test` reference); asserting change/propagation is meaningful without an Adobe value (fidelity is Phase 3) | 2026-07-22 |
+| **OPEN — engine-thread placement for the synchronous `app.alert` callback.** Architecture (§Boundaries) already fixes the *pattern*: jsplatform posts to a UI queue and blocks on a reply channel — which presupposes the engine runs **off** the egui UI thread. The genuinely-open part is only *where the engine thread lives / how the UI frame keeps pumping while the engine blocks* (PDFium calls `app_alert` synchronously mid-input; a single-thread `egui` app would deadlock the frame). | resolved at the spec-acceptance gate, within the architecture's queue+reply-channel pattern | — |
 
 ## Tracking
 
@@ -165,10 +174,15 @@ Phase 2 milestone. This spec owns the design; the issues own progress.
 - [ ] `./scripts/verify.sh` passes (`fmt` + `clippy -D warnings` + `cargo test`,
       including the new headless form-fill/JS test).
 - [ ] **[headless test]** Opening the sheet initializes the form-fill env and
-      runs document JS with **no unhandled JS error** captured by the sink.
-- [ ] **[headless test]** Setting a known driver field and running calculation
-      makes a specific dependent calculated field become non-empty / change value
-      (mechanics, **not** an Adobe-value comparison).
+      runs document / OpenAction JS to completion with **no crash or hang**; the
+      sink shows **no in-scope (Phase 2/3) API error**. (Errors from out-of-scope
+      Phase 5–8 APIs, if any, are captured and expected — they do not fail the
+      test; the test enumerates the sink's out-of-scope errors so the
+      in-scope/out-of-scope partition is evidence-based, not assumed.)
+- [ ] **[headless test]** Setting a known driver field via `FORM_OnChar` +
+      kill-focus commit and reading the dependent field via
+      `FPDFAnnot_GetFormFieldValue` shows the dependent calculated field became
+      non-empty / changed (mechanics, **not** an Adobe-value comparison).
 - [ ] **[smoke]** In the running app: click a field, type, and see the value
       appear form-aware; edit an ability-score-type field and watch a dependent
       calculated field update on screen.
@@ -186,7 +200,8 @@ Phase 2 milestone. This spec owns the design; the issues own progress.
 |---|---|
 | Synchronous `app_alert` deadlocks the UI thread | The acceptance-gate threading decision (Prior decisions) picks a mechanism that returns a button code without blocking a frame it also needs to render |
 | PDFium raw handles are not `Send`/thread-safe | All per-document calls serialized on one owning thread; the threading decision fixes where that thread lives |
-| Doc-level JS throws on load (missing/unregistered API) and aborts | Diagnostics sink captures the error and surfaces it; unregistered-API gaps are known (`COMPAT.md`) and are later phases, not silent failures |
+| Doc-level JS throws on load when it hits an out-of-scope API (`execDialog`/`templates`/`importDataObject`, per `COMPAT.md`) | Expected, not a failure: the sink tags the error's originating API; only an **in-scope (P2/P3)** API error fails the phase (see Outcome B1). Out-of-scope gaps are known and belong to later phases |
+| A single such throw aborts the rest of doc-load JS | Confirm doc/OpenAction JS runs to completion regardless (PDFium isolates per-action errors); if an early out-of-scope throw were to abort in-scope calc, that surfaces as an in-scope failure and is caught by the headless test |
 | `egui`→PDF coordinate mismatch mis-routes clicks | Derive the mapping from the same page-rect transform the `viewer` uses to blit; cover with the smoke test |
 | Distinguishing "calc ran" from "calc correct" | Phase 2 asserts *change/propagation* only; Adobe-value fidelity is Phase 3's golden harness |
 | `FPDF_FFLDraw` re-raster of 7 heavy pages is slow on every keystroke | Re-rasterize only PDFium-dirtied pages; reuse the Phase 1 per-(page,zoom) texture cache |
