@@ -142,3 +142,18 @@ Phase 1 milestone. This spec owns the design; the issues own progress.
   governs app runtime, so there is no conflict.
 - 2026-07-22: PDF-path UX resolved at the acceptance gate — CLI arg + default,
   file-open dialog deferred (collapses the earlier open/out-of-scope duplication).
+- 2026-07-22 (#3): The PDFium binding is initialized once as a process-global
+  singleton (`OnceLock`, serialized by a `Mutex` guard) because `pdfium-render`
+  permits only one binding per process; documents borrow it for `'static`. This
+  keeps the `ffi` API free of self-referential lifetimes and, since the
+  high-level render API is safe Rust, the module contains **no `unsafe`** in
+  Phase 1.
+- 2026-07-22 (#3): `ffi` is exposed via a new `src/lib.rs` library crate
+  (`pub mod ffi`) so both unit tests and later integration tests (the #6 headless
+  render test) can reach the safe surface; the binary (`main.rs`) stays a
+  skeleton until #4 wires the `eframe` window.
+- 2026-07-22 (#3): `ffi` safe surface — `Document::open(path) -> Result<Document>`,
+  `Document::page_count() -> usize`, `Document::render_page(index, target_width)
+  -> Result<RgbaImage>` where `RgbaImage { width, height, pixels: Vec<u8> }` is
+  RGBA8; errors flow through a custom `FfiError` enum (no `unwrap`/`expect`/`panic!`
+  on the load/open/render path).
