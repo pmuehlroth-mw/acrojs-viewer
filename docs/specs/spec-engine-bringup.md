@@ -157,3 +157,20 @@ Phase 1 milestone. This spec owns the design; the issues own progress.
   -> Result<RgbaImage>` where `RgbaImage { width, height, pixels: Vec<u8> }` is
   RGBA8; errors flow through a custom `FfiError` enum (no `unwrap`/`expect`/`panic!`
   on the load/open/render path).
+- 2026-07-22 (#4): GUI shell is `eframe`/`egui` `0.31` (default features — glow
+  renderer + x11/wayland backends the human prerequisites list). Two new modules
+  wire it per `docs/architecture.md`: `app` (window, status bar, error host) and
+  `viewer` (page stack). `main.rs` stays thin — parse the first positional CLI
+  arg (default `./selfcalc_charactersheet.pdf`), launch eframe.
+- 2026-07-22 (#4): On-demand render — every page's rectangle is laid out inside a
+  vertical `ScrollArea` (cheap, so scroll extent is correct), but a page is only
+  rasterized via `ffi::render_page` once `ui.is_rect_visible` is true; the
+  resulting `TextureHandle` is cached in a `HashMap` keyed by `(page index,
+  render width)` so it is not re-rasterized each frame and #5's zoom can extend
+  the key. A fixed `RENDER_WIDTH` (1000 px) is used for Phase 1; fit-width/zoom
+  controls are #5.
+- 2026-07-22 (#4): Aspect ratio — a page's true `height/width` is learned when it
+  is first rasterized and cached; until then a US-Letter-portrait fallback lays
+  it out, and a repaint is requested on first render so the on-screen page always
+  shows the correct aspect ratio. No JS/form path is touched (read-only render);
+  a render failure is drawn in place and never crashes the event loop.

@@ -16,3 +16,10 @@ repository = "https://github.com/pmuehlroth-mw/acrojs-viewer"
 # that the JS engine (Phase 2+) requires. The library is loaded dynamically at
 # runtime from ./vendor (no link-time libpdfium), matching the ffi plan.
 pdfium-render = { version = "0.9.3", features = ["pdfium_enable_v8"] }
+
+# GUI: immediate-mode egui via its eframe shell (constitution tech stack). The
+# viewer blits `ffi`'s RGBA page buffers into egui textures. Default features
+# pull in the glow (OpenGL) renderer plus the Linux windowing backends
+# (x11/wayland) the human prerequisites list. No JS/form path is touched here —
+# Phase 1 is read-only render.
+eframe = "0.31"
