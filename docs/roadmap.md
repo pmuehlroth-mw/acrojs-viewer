@@ -11,7 +11,7 @@
 
 | Phase | Name | Spec | Milestone |
 |---|---|---|---|
-| 1 | Engine bring-up & page rendering | — | — |
+| 1 | Engine bring-up & page rendering | [spec](specs/spec-engine-bringup.md) | [#1](https://github.com/pmuehlroth-mw/acrojs-viewer/milestone/1) |
 | 2 | Interactive form-fill + JS execution core | — | — |
 | 3 | Calc fidelity validation vs Adobe | — | — |
 | 4 | Save / load filled PDFs (**MVP complete**) | — | — |
