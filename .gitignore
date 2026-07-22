@@ -1,0 +1,14 @@
+# Rust
+/target
+Cargo.lock.orig
+
+# Vendored native libs (PDFium is downloaded by scripts/bootstrap.sh, never committed)
+/vendor
+
+# Environment
+.env
+.env.local
+
+# MPMB / Acrobat sheets — never committed (licensing; we run the user's own file)
+*.pdf
+selfcalc_charactersheet.pdf

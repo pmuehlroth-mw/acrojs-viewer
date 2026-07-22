@@ -1,0 +1,11 @@
+[package]
+name = "acrojs-viewer"
+version = "0.0.0"
+edition = "2021"
+description = "Native Linux viewer that executes Acrobat-JS self-calculating PDFs (PDFium+V8)"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/pmuehlroth-mw/acrojs-viewer"
+
+# Dependencies are added per roadmap phase.
+# Phase 1 introduces: pdfium-render (PDFium+V8 binding), eframe/egui (GUI).
+[dependencies]
