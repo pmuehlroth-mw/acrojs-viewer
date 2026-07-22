@@ -1,0 +1,132 @@
+# Spec: Phase 1 — Engine bring-up & page rendering
+
+> Created: 2026-07-22
+
+Stand up the PDFium+V8 engine on Linux behind the `ffi` boundary and render every
+page of a self-calculating Acrobat-JS PDF in a native `egui`/`eframe` window —
+read-only, no form interaction or JS execution yet.
+
+## Outcome
+
+What is true when this work is done:
+
+- [ ] `./scripts/bootstrap.sh` downloads a **pinned** prebuilt PDFium (V8) for
+      `linux-x64` into `vendor/` with checksum verification, and `cargo build`
+      links against it.
+- [ ] Running the app on `selfcalc_charactersheet.pdf` opens a native window and
+      renders **all 7 pages**, scrollable, each at correct aspect ratio.
+- [ ] Basic view controls work: scroll through all pages, fit-width default, and
+      zoom in/out; the current page / page count is visible.
+- [ ] The app loads the ~3 MB-JS sheet **without crashing** — no document-level
+      or field JS is executed in this phase (read-only render).
+- [ ] `./scripts/verify.sh` passes, including a headless test that opens the PDF
+      and asserts a 7-page count and a non-empty rendered bitmap for page 1.
+
+## Scope
+
+### In scope
+
+- Add the `pdfium-render` dependency; wire `scripts/bootstrap.sh` to fetch the
+  pinned `pdfium-v8-linux-x64` archive into `vendor/` (tag + sha256), and load
+  that library at runtime.
+- `ffi` module: initialize the PDFium library binding from the vendored library,
+  open a document from a path, and expose a **safe** API for page count and
+  per-page rasterization (to an RGBA buffer). All PDFium access is confined here.
+- `viewer` + `app`: an `eframe` window that rasterizes pages via `ffi` and blits
+  them into `egui`; vertical scroll across all pages; fit-width plus zoom
+  in/out; a page/opage-count indicator.
+- PDF path from a CLI argument, defaulting to `./selfcalc_charactersheet.pdf`
+  in the working directory.
+- A headless (`cargo test`) test opening the sheet and asserting 7 pages + a
+  non-empty page-1 bitmap.
+
+### Out of scope
+
+- AcroForm interaction, the `FPDF_FORMFILLINFO` form-fill environment, and any
+  document/field JavaScript execution — **Phase 2**.
+- Calculation fidelity vs Adobe — **Phase 3**. Save/load — **Phase 4**.
+  Icons/highlight, dialogs, templates, import/export — **Phases 5–8**.
+- A graphical file-open dialog (CLI arg + default suffices for this phase; see
+  Prior decisions).
+- Text selection, search, printing, annotations.
+
+## Constraints
+
+Reference `docs/constitution.md` rather than restating it.
+
+- All PDFium binding/loading lives in the `ffi` module; **no `unsafe` outside
+  `ffi`** (constitution). `pdfium-render`'s high-level API is safe Rust; drop to
+  raw FFI only inside `ffi` and only if a needed call is missing.
+- GUI is `egui`/`eframe`; engine is prebuilt PDFium **with V8** — never a
+  Chromium-source build (constitution tech stack + Don'ts).
+- Public functions ≤ 60 lines; source files ≤ 500 lines (constitution).
+- `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` must be green
+  (constitution quality gates).
+- `selfcalc_charactersheet.pdf` stays gitignored — never committed.
+
+## Prior art
+
+- [PDF+JavaScript runtime engine (Phase 1)](../prior-art.md#pdfjavascript-runtime-engine-phase-1)
+  — PDFium is the chosen base; `pdfium-render` exposes the binding and the raw
+  `PdfiumLibraryBindings`. Prebuilt V8 binary from `bblanchon/pdfium-binaries`.
+- [Interactive viewer / form-fill environment (Phase 2)](../prior-art.md#interactive-viewer--form-fill-environment-phase-2)
+  — `pdfium_test`/`samples` is the reference embedder skeleton for PDFium setup
+  and rendering (forms themselves are Phase 2; only the load+render setup is
+  relevant here).
+
+## Human prerequisites
+
+Delivered/confirmed by the human at the spec-acceptance gate so the implement
+loop runs uninterrupted:
+
+- [ ] System build toolchain present: `build-essential`, `pkg-config`
+      (already installed this session — confirm).
+- [ ] System libraries `eframe` needs on Linux (X11/Wayland/GL):
+      `sudo apt install libxkbcommon-dev libwayland-dev libx11-dev libxi-dev
+      libgl1-mesa-dev` — confirm installed (or that the machine already has an
+      equivalent GUI dev stack). Without these, the `eframe` link/run step fails.
+- [ ] The user's own `selfcalc_charactersheet.pdf` present in the working
+      directory for the smoke test (already present; gitignored).
+- No secrets, accounts, or external services required.
+
+## Prior decisions
+
+| Decision | Rationale | Date |
+|---|---|---|
+| Render via `pdfium-render`'s high-level page-render API; raw FFI deferred to Phase 2 | Simplest correct path; keeps `unsafe` out until the form-fill env genuinely needs it (constitution) | 2026-07-22 |
+| Pin the PDFium binary by release tag + sha256 in `bootstrap.sh`, version matched to the `pdfium-render` crate's supported ABI | Reproducible builds; constitution "prebuilt, not source" | 2026-07-22 |
+| Vendored library lives under `vendor/` (gitignored); bootstrap is idempotent | Keeps the ~big `.so` out of git; fresh worktrees re-fetch | 2026-07-22 |
+| Render visible pages on demand rather than all 7 eagerly | 7 heavy pages; avoids a slow first paint | 2026-07-22 |
+| OPEN — PDF-path UX for this phase: CLI arg + `./selfcalc_charactersheet.pdf` default (recommended) vs. add a file-open dialog now | resolved at the spec-acceptance gate | — |
+
+## Tracking
+
+The decomposition into steps lives as GitHub issues, one per step, under the
+Phase 1 milestone. This spec owns the design; the issues own progress.
+
+- Milestone: created at the spec-acceptance gate (linked in `docs/roadmap.md`).
+- Issues: created from this spec once merged (one per implementable step).
+
+## Verification
+
+- [ ] `./scripts/verify.sh` passes (fmt + clippy + the 7-page headless test).
+- [ ] **[smoke]** App launches on `selfcalc_charactersheet.pdf` and renders all
+      7 pages at correct aspect ratio.
+- [ ] **[smoke]** Scroll reaches page 7; fit-width and zoom in/out behave; page
+      indicator tracks the view.
+- [ ] **[smoke]** No crash / hang loading the JS-heavy sheet (JS not executed).
+
+## Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| `pdfium-render` ABI mismatch with the pinned PDFium binary | Pin the binary version to the crate's documented supported range; bootstrap verifies the sha256 |
+| `eframe` fails to build/run for missing system libs | Listed as a human prerequisite; bootstrap warns on missing `pkg-config`/`cc` |
+| 7 heavy pages render slowly on first paint | Render visible pages on demand; cache rasterized textures per (page, zoom) |
+| Vendored `.so` not found at runtime | `ffi` loads from an explicit `vendor/` path with a clear error message if absent |
+
+## Decision log
+
+- 2026-07-22: Phase 1 is read-only rendering only; the form-fill environment and
+  any JS execution are deliberately deferred to Phase 2 so "renders all 7 pages"
+  is reachable without the calc engine.
