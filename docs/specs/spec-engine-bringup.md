@@ -79,14 +79,18 @@ Reference `docs/constitution.md` rather than restating it.
 Delivered/confirmed by the human at the spec-acceptance gate so the implement
 loop runs uninterrupted:
 
-- [ ] System build toolchain present: `build-essential`, `pkg-config`
-      (already installed this session — confirm).
-- [ ] System libraries `eframe` needs on Linux (X11/Wayland/GL):
+- [x] System build toolchain present: `build-essential`, `pkg-config`
+      (installed and verified 2026-07-22).
+- [x] System libraries `eframe` needs on Linux (X11/Wayland/GL) installed and
+      verified 2026-07-22 (`xkbcommon` 1.6.0, `wayland-client` 1.22.0, `x11`
+      1.8.7, `xi` 1.8.1, `gl` 1.2). Install recipe for a fresh machine:
       `sudo apt install libxkbcommon-dev libwayland-dev libx11-dev libxi-dev
-      libgl1-mesa-dev` — confirm installed (or that the machine already has an
-      equivalent GUI dev stack). Without these, the `eframe` link/run step fails.
-- [ ] The user's own `selfcalc_charactersheet.pdf` present in the working
-      directory for the smoke test (already present; gitignored).
+      libgl1-mesa-dev`.
+- [x] The user's own `selfcalc_charactersheet.pdf` present in the working
+      directory for the smoke test (present; gitignored).
+- Rust toolchain (`rustc`/`cargo` + `clippy`/`rustfmt`) is pinned by
+  `rust-toolchain.toml` and sourced by the scripts — not a per-milestone human
+  prerequisite.
 - No secrets, accounts, or external services required.
 
 ## Prior decisions
@@ -97,7 +101,7 @@ loop runs uninterrupted:
 | Pin the PDFium binary by release tag + sha256 in `bootstrap.sh`, version matched to the `pdfium-render` crate's supported ABI | Reproducible builds; constitution "prebuilt, not source" | 2026-07-22 |
 | Vendored library lives under `vendor/` (gitignored); bootstrap is idempotent | Keeps the ~big `.so` out of git; fresh worktrees re-fetch | 2026-07-22 |
 | Render visible pages on demand rather than all 7 eagerly | 7 heavy pages; avoids a slow first paint | 2026-07-22 |
-| OPEN — PDF-path UX for this phase: CLI arg + `./selfcalc_charactersheet.pdf` default (recommended) vs. add a file-open dialog now | resolved at the spec-acceptance gate | — |
+| PDF path via CLI argument, default `./selfcalc_charactersheet.pdf`; graphical file-open dialog deferred to a later phase | Accepted at the spec-acceptance gate; fastest path to "renders all 7 pages", dialog is polish | 2026-07-22 |
 
 ## Tracking
 
@@ -130,3 +134,11 @@ Phase 1 milestone. This spec owns the design; the issues own progress.
 - 2026-07-22: Phase 1 is read-only rendering only; the form-fill environment and
   any JS execution are deliberately deferred to Phase 2 so "renders all 7 pages"
   is reachable without the calc engine.
+- 2026-07-22: Render path — Phase 1 uses PDFium's plain page-render path (not the
+  form-aware `FPDF_FFLDraw` that `docs/architecture.md`'s `viewer` eventually
+  targets); `FPDF_FFLDraw` arrives with the form-fill environment in Phase 2.
+- 2026-07-22: `bootstrap.sh` downloading the PDFium binary from GitHub is a
+  build/setup-time fetch; the constitution's "no network except launchURL" rule
+  governs app runtime, so there is no conflict.
+- 2026-07-22: PDF-path UX resolved at the acceptance gate — CLI arg + default,
+  file-open dialog deferred (collapses the earlier open/out-of-scope duplication).
