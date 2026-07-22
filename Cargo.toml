@@ -9,3 +9,10 @@ repository = "https://github.com/pmuehlroth-mw/acrojs-viewer"
 # Dependencies are added per roadmap phase.
 # Phase 1 introduces: pdfium-render (PDFium+V8 binding), eframe/egui (GUI).
 [dependencies]
+# PDFium binding. Default features bind to `pdfium_latest` (= pdfium_7881),
+# matching the PDFium release tag pinned in scripts/bootstrap.sh
+# (bblanchon/pdfium-binaries chromium/7881). `pdfium_enable_v8` exposes the
+# V8-specific bindings the vendored `pdfium-v8-linux-x64` build provides and
+# that the JS engine (Phase 2+) requires. The library is loaded dynamically at
+# runtime from ./vendor (no link-time libpdfium), matching the ffi plan.
+pdfium-render = { version = "0.9.3", features = ["pdfium_enable_v8"] }
