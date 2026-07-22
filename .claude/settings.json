@@ -1,7 +1,10 @@
 {
   "permissions": {
-    "defaultMode": "bypassPermissions",
-    "allow": ["Bash", "WebFetch", "WebSearch"],
+    "allow": [
+      "Bash",
+      "WebFetch",
+      "WebSearch"
+    ],
     "deny": [
       "Bash(rm -rf *)",
       "Bash(git push --force)",
@@ -16,6 +19,10 @@
       "Bash(git restore .)",
       "Bash(gh repo delete)",
       "Bash(gh repo delete *)"
-    ]
+    ],
+    "defaultMode": "bypassPermissions"
+  },
+  "enabledPlugins": {
+    "loopkit@loopkit": true
   }
 }
